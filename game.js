@@ -67,6 +67,26 @@ const jumpSound = new Audio('assets/powerup.mp3');
 const crashSound = new Audio('assets/crash.mp3');
 const powerUpSound = new Audio('assets/jump.mp3');
 
+const bgMusic = new Audio('assets/music.mp3'); // <-- put your background music file here
+bgMusic.loop = true;
+bgMusic.volume = 0.45; // adjust volume 0.0 - 1.0
+bgMusic.preload = 'auto';
+
+async function playBackgroundMusic() {
+  try {
+    if (!bgMusic.paused) return;
+    await bgMusic.play();
+    console.debug('[bgMusic] playing');
+  } catch (err) {
+    // autoplay blocked — will wait for user interaction
+    console.debug('[bgMusic] play blocked, waiting for user interaction', err);
+  }
+}
+
+function pauseBackgroundMusic() {
+  try { bgMusic.pause(); } catch (e) { console.debug('[bgMusic] pause failed', e); }
+}
+
 // add bottom padding so player is fully visible
 const BOTTOM_PADDING = 80;
 
@@ -441,6 +461,9 @@ async function startGame() {
     countdownEl.classList.add('hidden');
   }
 
+  // ensure music plays when starting the game
+  playBackgroundMusic();
+
   // actual start logic
   player.y = Math.max(50, groundLevel - player.height); // place player just above ground
   player.dy = 0;
@@ -486,6 +509,9 @@ function returnToHome() {
     clearInterval(powerUpTimer);
     cancelAnimationFrame(animationFrameId);
   }
+
+  // pause background music when going back to home/menu
+  pauseBackgroundMusic();
 
   // hide overlays and canvases, show main menu
   scoreDisplay.style.display = 'none';
@@ -833,3 +859,15 @@ if (restartBtn) {
     startGame();
   });
 }
+
+// Try to start background music on page load; if blocked, start on first user interaction
+window.addEventListener('load', () => {
+  playBackgroundMusic();
+  const startOnInteraction = () => {
+    playBackgroundMusic();
+    document.removeEventListener('pointerdown', startOnInteraction);
+    document.removeEventListener('touchstart', startOnInteraction);
+  };
+  document.addEventListener('pointerdown', startOnInteraction, { once: true });
+  document.addEventListener('touchstart', startOnInteraction, { once: true });
+});

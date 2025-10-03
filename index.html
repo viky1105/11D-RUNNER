@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <link rel="icon" type="image/svg+xml" href="vite.svg" />
+  <title>11 Dimension Runner</title>
+
+  <!-- Orbitron font -->
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&display=swap" rel="stylesheet">
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Start Menu -->
+  <div id="startMenu" class="menu d-flex flex-column justify-content-center align-items-center" style="min-height:100vh;">
+    <h1 class="animated-title mb-4">11 DIMENSION RUNNER</h1>
+    <button id="openStartModalBtn" class="btn btn-lg btn-primary">Start Game</button>
+    <button id="startBtn" style="display:none;">Hidden Start</button>
+  </div>
+
+  <!-- Access Code Modal (first gate) -->
+  <div class="modal fade" id="codeModal" tabindex="-1" aria-labelledby="codeModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+      <div class="modal-content bg-dark text-light p-3">
+        <div class="modal-header border-0 pb-0">
+          <h5 class="modal-title" id="codeModalLabel">Enter 6‑digit Access Code</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <form id="codeForm" class="modal-body pt-1">
+          <div class="mb-2">
+            <input id="accessCodeInput" type="text" inputmode="numeric" pattern="\d{6}" maxlength="6"
+                   class="form-control form-control-lg text-center" placeholder="123456" autocomplete="one-time-code" />
+            <div id="codeError" class="invalid-feedback" style="display:block;height:0;opacity:0.9;margin-top:6px;"></div>
+          </div>
+          <div class="d-flex gap-2">
+            <button id="codeSubmitBtn" type="submit" class="btn btn-primary w-100">Verify</button>
+            <button type="button" class="btn btn-outline-light w-100" data-bs-dismiss="modal">Cancel</button>
+          </div>
+        </form>
+        <div class="modal-footer pt-2 border-0">
+          <small class="text-muted">You will continue to the play options after verification.</small>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Auth Modal (secondary: continue as guest / login) -->
+  <div class="modal fade" id="authModal" tabindex="-1" aria-labelledby="authModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content bg-dark text-light">
+        <div class="modal-header">
+          <h5 class="modal-title" id="authModalLabel">Sign in to save your score</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <!-- Profile area (shown when logged in) -->
+          <div id="modalProfile" class="d-flex align-items-center gap-3 mb-3 hidden">
+            <img id="modalAvatar" src="" alt="avatar" style="width:56px;height:56px;border-radius:50%;display:none;">
+            <div>
+              <div id="modalUsername" class="fw-bold" style="font-size:1.05rem;"></div>
+              <div class="text-muted" style="font-size:0.85rem;">Logged in</div>
+            </div>
+          </div>
+
+          <p class="mb-3">Login (disabled for now) or continue as guest to play.</p>
+          <div class="d-grid gap-2">
+            <!-- Login temporarily disabled -->
+            <button id="loginWithX" class="btn btn-login btn-lg" type="button" disabled aria-disabled="true">
+              Connect Abstract Wallet (soon)
+            </button>
+            <button id="guestPlayBtn" class="btn btn-ghost btn-lg" data-bs-dismiss="modal" onclick="document.getElementById('startBtn').click();">Play as Guest</button>
+
+            <!-- when logged in -->
+            <button id="playAsUserBtn" class="btn btn-success btn-lg hidden" data-bs-dismiss="modal">Play as User</button>
+            <button id="logoutModalBtn" class="btn btn-outline-light btn-lg hidden">Logout</button>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <small class="text-muted">You can log in later from the menu.</small>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Over Screen -->
+  <div id="gameOverScreen" class="menu hidden d-flex flex-column justify-content-center align-items-center">
+    <h2>Game Over</h2>
+    <p id="finalScore" class="fs-3">Your Score: 0</p>
+
+    <!-- Leaderboard shown on Game Over -->
+    <div id="gameOverLeaderboard" class="w-100" style="max-width:600px; margin-top:16px;"></div>
+
+    <div class="d-flex gap-2 mt-3">
+      <button id="restartBtn" class="btn btn-lg btn-warning">Restart</button>
+      <button id="backHomeBtn" class="btn btn-lg btn-secondary">Back to Home</button>
+    </div>
+  </div>
+
+  <!-- Game Container -->
+  <div id="gameContainer" class="hidden position-relative" style="width:100%;max-width:1024px;margin:20px auto;">
+    <canvas id="bgCanvas"></canvas>
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- in-game overlay: score and End button -->
+    <div id="scoreDisplay" class="fs-4" style="position:absolute; left:12px; top:12px; z-index:20; pointer-events:none;">Score: 0</div>
+    <button id="endBtn" class="btn btn-danger" style="position:absolute; right:12px; top:12px; z-index:21; display:none; pointer-events:auto;">End Game</button>
+  </div>
+
+  <!-- Countdown -->
+  <div id="countdown" class="hidden">3</div>
+
+  <script>
+    // open code modal when Start Game clicked and validate against a whitelist of 10 codes
+    document.addEventListener('DOMContentLoaded', () => {
+      const openBtn = document.getElementById('openStartModalBtn');
+      if (openBtn) {
+        openBtn.setAttribute('data-bs-toggle', 'modal');
+        openBtn.setAttribute('data-bs-target', '#codeModal');
+      }
+
+      // Allowed 6-digit access codes (10 codes)
+      const ALLOWED_CODES = [
+        '112233', '445566', '778899', '000111', '222333',
+        '444555', '666777', '888999', '135790', '246802'
+      ];
+
+      // code modal wiring
+      const codeForm = document.getElementById('codeForm');
+      const codeInput = document.getElementById('accessCodeInput');
+      const codeError = document.getElementById('codeError');
+
+      codeForm?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const val = (codeInput.value || '').trim();
+        // basic format check first
+        if (!/^\d{6}$/.test(val)) {
+          codeError.textContent = 'Please enter a valid 6-digit code.';
+          codeInput.classList.add('is-invalid');
+          return;
+        }
+
+        // check against allowed list
+        if (!ALLOWED_CODES.includes(val)) {
+          codeError.textContent = 'Access code not recognized. Please try again.';
+          codeInput.classList.add('is-invalid');
+          return;
+        }
+
+        // valid: hide code modal and show auth modal
+        const codeModalEl = document.getElementById('codeModal');
+        const authModalEl = document.getElementById('authModal');
+        try {
+          const codeModal = bootstrap.Modal.getInstance(codeModalEl) || new bootstrap.Modal(codeModalEl);
+          codeModal.hide();
+          // small delay to allow hide animation to finish
+          setTimeout(() => {
+            const authModal = new bootstrap.Modal(authModalEl);
+            authModal.show();
+          }, 250);
+        } catch (err) {
+          // fallback: manually toggle visibility
+          codeModalEl.classList.remove('show');
+          codeModalEl.style.display = 'none';
+          authModalEl.classList.add('show');
+          authModalEl.style.display = 'block';
+        }
+
+        codeInput.value = '';
+        codeError.textContent = '';
+        codeInput.classList.remove('is-invalid');
+      });
+
+      codeInput?.addEventListener('input', () => {
+        codeError.textContent = '';
+        codeInput.classList.remove('is-invalid');
+      });
+    });
+
+    const API_BASE = 'http://127.0.0.1:5000';
+    // keep checkLoginStatus if backend-auth is still used elsewhere
+    async function checkLoginStatus() {
+      try {
+        const res = await fetch(`${API_BASE}/auth/status`, { credentials: 'include' });
+        const data = await res.json();
+        const profileEl = document.getElementById('profile');
+        const avatarEl = document.getElementById('avatar');
+        const usernameEl = document.getElementById('username');
+        const startBtn = document.getElementById('startBtn');
+        const loginLink = document.getElementById('login-link');
+
+        if (data.loggedIn) {
+          loginLink.style.display = 'none';
+          profileEl.style.display = 'flex';
+          avatarEl.src = data.user.avatar || '';
+          if (data.user.avatar) avatarEl.style.display = 'block';
+          usernameEl.textContent = data.user.username || '';
+          startBtn.disabled = false;
+        } else {
+          loginLink.style.display = 'inline-block';
+          profileEl.style.display = 'none';
+          startBtn.disabled = true;
+        }
+      } catch (err) {
+        console.error('Error checking login status:', err);
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      checkLoginStatus();
+
+      const logoutBtn = document.getElementById('logoutBtn');
+      logoutBtn?.addEventListener('click', async () => {
+        await fetch(`${API_BASE}/logout`, { method: 'POST', credentials: 'include' });
+        await checkLoginStatus();
+      });
+    });
+  </script>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
